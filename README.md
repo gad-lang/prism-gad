@@ -109,6 +109,19 @@ The package is published to npm under the public `@gad-lang` scope. It ships the
 compiled output in `dist/` (built from `src/` by `tsc`); `prepublishOnly` rebuilds
 it, and `files`/`exports` point npm consumers at `dist/index.js` + `dist/index.d.ts`.
 
+**Automated release (recommended).** The `npm-publish` GitHub Actions workflow
+publishes on a version tag: bump the version, tag it `vX.Y.Z` and push the tag.
+The workflow checks the tag matches `package.json`'s version, builds, and runs
+`npm publish` with provenance. It needs an `NPM_TOKEN` repo secret (an npm
+automation token with publish rights to `@gad-lang`).
+
+```sh
+npm version <patch|minor|major>   # bumps package.json and creates the vX.Y.Z tag
+git push --follow-tags            # pushing the tag triggers npm-publish
+```
+
+**Manual release.**
+
 ```sh
 bun install
 bun run build            # emit dist/ (tsc: .js + .d.ts)
