@@ -33,7 +33,8 @@ export const gadxGrammar: Grammar = {
       greedy: true,
     },
     {
-      // `//` and silent `//-` line comments.
+      // `//` plain silent line comment. (To emit an HTML comment into the output,
+      // write it inline as an `<!-- … -->` HTML region instead.)
       pattern: /\/\/.*/,
       greedy: true,
     },
@@ -84,15 +85,29 @@ export const gadxGrammar: Grammar = {
       rest: gadGrammar,
     },
   },
-  interpolation: {
-    // `{= expr }` (buffered/escaped) and `{ expr }` (attribute/text).
-    pattern: /\{=?[^{}]*\}/,
-    greedy: true,
-    inside: {
-      "interpolation-punctuation": { pattern: /^\{=?|\}$/, alias: "punctuation" },
-      rest: gadGrammar,
+  interpolation: [
+    {
+      // `{= expr }` OUTPUTS its value. Matched before the control form so `{=`
+      // wins over a bare `{`.
+      pattern: /\{=[^{}]*\}/,
+      greedy: true,
+      alias: "output-interpolation",
+      inside: {
+        "interpolation-punctuation": { pattern: /^\{=|\}$/, alias: "punctuation" },
+        rest: gadGrammar,
+      },
     },
-  },
+    {
+      // A bare `{ expr }` is a CONTROL statement (runs, emits nothing).
+      pattern: /\{[^{}]*\}/,
+      greedy: true,
+      alias: "control-interpolation",
+      inside: {
+        "interpolation-punctuation": { pattern: /^\{|\}$/, alias: "punctuation" },
+        rest: gadGrammar,
+      },
+    },
+  ],
   directive: {
     // A `@`-control directive line: `@main`, `@if`, `@else`, `@for`, `@match`,
     // `@case`, `@var`, `@const`, `@enum`, `@global`, `@param`, `@func`, `@comp`,
@@ -117,6 +132,15 @@ export const gadxGrammar: Grammar = {
     pattern: /(^[ \t]*)\+[A-Za-z_][\w.]*/m,
     lookbehind: true,
     alias: "function",
+  },
+  pipe: {
+    // A `|` / `|>` text-block marker with nothing after it — on its own line or
+    // inline right after a tag (`p |>`). `|` keeps line breaks (YAML `|`); `|>`
+    // folds them into spaces (YAML `>`). A `| text` line (with content) is not a
+    // marker and is left to the tag/text rules.
+    pattern: /(^[ \t]*|[ \t])\|>?(?=[ \t]*$)/m,
+    lookbehind: true,
+    alias: "punctuation",
   },
   tag: {
     // The element name at the head of a tag line.
