@@ -1,6 +1,6 @@
 {
   "name": "@gad-lang/prism-gad",
-  "version": "0.1.0-rc.0",
+  "version": "0.1.0-rc.1",
   "description": "PrismJS syntax highlighting grammar for the Gad scripting language.",
   "type": "module",
   "main": "dist/index.js",
@@ -23,8 +23,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/gad-lang/gad.git",
-    "directory": "plugins/js/prism-gad"
+    "url": "https://github.com/gad-lang/prism-gad.git"
   },
   "homepage": "https://github.com/gad-lang/gad/tree/main/plugins/js/prism-gad#readme",
   "bugs": "https://github.com/gad-lang/gad/issues",
