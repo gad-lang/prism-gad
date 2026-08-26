@@ -1,6 +1,6 @@
 {
   "name": "@gad-lang/prism-gad",
-  "version": "0.1.0",
+  "version": "0.1.0-rc.0",
   "description": "PrismJS syntax highlighting grammar for the Gad scripting language.",
   "type": "module",
   "main": "dist/index.js",
