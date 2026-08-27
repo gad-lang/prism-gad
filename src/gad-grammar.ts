@@ -16,7 +16,7 @@ const keywords = [
   // added by update plugin
   "ain", "met", "meti", "prop", "with",
   // added by update plugin
-  "class", "enum", "interface",
+  "class", "enum", "interface", "mixin",
   // `env` environment-table keyword; `delete` statement.
   "env", "delete",
 ];
@@ -33,7 +33,7 @@ const builtins = [
   "sortReverse", "keys", "values", "items", "zip", "enumerate",
   "map", "filter", "reduce", "each", "iterate", "iterator", "collect", "toArray",
   "print", "println", "printf", "sprintf", "repr", "read", "write", "flush",
-  "globals", "cast", "wrap", "addMethod", "Class", "userData",
+  "globals", "cast", "wrap", "addMethod", "Class", "Mixin", "userData",
 ];
 
 const word = (words: string[]) => new RegExp(`\\b(?:${words.join("|")})\\b`);
