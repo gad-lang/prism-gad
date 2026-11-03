@@ -47,8 +47,7 @@ export const gadGrammar: Grammar = {
   // `/*** … ***/` form is deprecated but still recognized). The unified block
   // documents the statement it sits directly above, or the module/section when a
   // blank line follows it. Its OPENING fence must be alone on its line, so an
-  // inline `/** text **/` (and the `/**= … **/` / `/**< … **/` doc-generation
-  // markers) is an ordinary comment, not a doc block. A block ends only at a line
+  // inline `/** text **/` is an ordinary comment, not a doc block. A block ends only at a line
   // that is exactly the closing fence, so inline `**bold**`/`***hr***` Markdown
   // does not close it early. Doc comments come before ordinary comments so their
   // markers are not read as `//`/`/*`. Inside blocks, ``` fence markers and
