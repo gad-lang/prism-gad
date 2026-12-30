@@ -6,16 +6,15 @@
 import type { Grammar } from "prismjs";
 
 const keywords = [
-  "if", "else", "for", "in", "func", "method", "return", "break", "continue",
+  "if", "else", "for", "in", "func", "return", "break", "continue",
   "try", "catch", "finally", "throw", "match",
   "defer_ok", "defer_err", "defer", "deferb_ok", "deferb_err", "deferb",
   "param", "global", "var", "const", "export",
-  "import", "embed", "raw", "template",
+  "import", "embed", "raw",
   // `code … end` code-string fences; the body between them is itself Gad source.
-  "begin", "end", "code", "or", "is",
+  "begin", "end", "code", "or",
   // added by update plugin
   "ain", "met", "meti", "prop", "with",
-  // added by update plugin
   "class", "enum", "interface", "mixin",
   // `env` environment-table keyword; `delete` statement.
   "env", "delete",
@@ -23,9 +22,15 @@ const keywords = [
 
 const atoms = ["true", "false", "yes", "no", "nil"];
 
+// The builtin types, as named in a signature: highlighted as types.
+const types = [
+  "any", "array", "bool", "buffer", "bytes", "callable", "char", "decimal",
+  "dict", "error", "flag", "float", "int", "iterable", "keyValue",
+  "keyValueArray", "number", "str", "uint", "uuid",
+];
+
 const builtins = [
-  "int", "uint", "float", "decimal", "bool", "flag", "char", "string", "str",
-  "bytes", "array", "chars", "error", "keyValue", "keyValueArray",
+  "string", "chars", "is", "implements", "cap", "stdio", "close",
   "typeName", "typeof", "isArray", "isBool", "isBytes", "isCallable", "isChar",
   "isDict", "isError", "isFloat", "isFunction", "isInt", "isIterable",
   "isIterator", "isNil", "isRawStr", "isStr", "isUint", "isSyncDict",
@@ -36,7 +41,40 @@ const builtins = [
   "globals", "cast", "wrap", "addMethod", "Class", "Mixin", "userData",
 ];
 
-const word = (words: string[]) => new RegExp(`\\b(?:${words.join("|")})\\b`);
+// word matches one of words where it is not a selector's name (`x.if`; the `..`
+// of a range does not make one).
+const word = (words: string[], after = "") =>
+  new RegExp(`(?<!(?:^|[^.])\\.)\\b(?:${words.join("|")})\\b${after}`);
+
+// The keywords, constants and types where only a name may be: a key
+// (`{if: 1}`, `(;if=1)`) or an optional member (`if? any`).
+const asName = new RegExp(
+  `((?:^|[{([;,])\\s*)(?:${[...keywords, ...atoms, ...types].join("|")})(?=\\s*(?::(?![:=>])|=(?![=>])))` +
+    `|((?:^|[{;])\\s*)(?:${keywords.join("|")})(?=\\?(?![?!.=]))`,
+  "m",
+);
+
+// contextual keywords: ones only where the parser reads them so, told by what
+// follows, and ordinary names anywhere else (`fn(class)`, `type := 1`).
+const contextual = new RegExp(
+  "(?<![.\\w$])(?:" +
+    [
+      "(?:class|mixin|contract|example)(?=\\s*\\{|\\s+[A-Za-z_]\\w*\\s*\\{)",
+      "interface(?=\\s*[{[]|\\s+[A-Za-z_]\\w*\\s*[{[])",
+      "type(?=\\s+(?:[A-Za-z_]\\w*\\s+)?(?:dict|keyValueArray)\\b|\\s*[<{]|\\s+\\[|\\s+[A-Za-z_]\\w*\\s*(?:[{<]|\\[\\s*\\]|\\[[^\\]\\n]+\\]\\s*[[A-Za-z_<{]))",
+      "new(?=\\s*\\()",
+    ].join("|") +
+    ")",
+);
+
+// The `<…>` of types: what a function returns, after its params — closed on the
+// line and followed by what may follow a header, or else it is a comparison.
+const returned =
+  /(?<=\)[ \t]*)<[^<>=;{}\n]*(?:<[^<>\n]*(?:<[^<>\n]*>[^<>\n]*)?>[^<>=;{}\n]*)*>(?=[ \t]*(?:$|[{,;)>\]|]|=>|=(?!=)|:=|\/\/|\/\*|begin\b))/m;
+// A header as a type: `<(…) <T>>`.
+const header = /<\((?:[^()]|\([^()]*\))*\)\s*(?:<[^<>]*>)?\s*>/;
+
+const typeWord = word(types);
 
 /**
  * The Gad PrismJS grammar. Greedy patterns are used for comments and the
@@ -68,6 +106,23 @@ export const gadGrammar: Grammar = {
       },
     },
   },
+  // The inline checks: `<<<` … `>>>` (a block of expected output), `<<< text`
+  // and `= EXPR`, where a statement starts.
+  check: [
+    {
+      pattern: /(^[ \t]*)<<<[ \t]*$[\s\S]*?^[ \t]*>>>[ \t]*$/m,
+      lookbehind: true,
+      greedy: true,
+      inside: { "check-mark": { pattern: /^<<<|>>>[ \t]*$/, alias: "important" }, string: /[\s\S]+/ },
+    },
+    {
+      pattern: /((?:^|;)[ \t]*)<<< .*/m,
+      lookbehind: true,
+      greedy: true,
+      inside: { "check-mark": { pattern: /^<<</, alias: "important" }, string: /[\s\S]+/ },
+    },
+    { pattern: /(^[ \t]*)=(?![=>])/m, lookbehind: true, alias: "important" },
+  ],
   comment: {
     pattern: /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)/,
     greedy: true,
@@ -103,8 +158,26 @@ export const gadGrammar: Grammar = {
     greedy: true,
     alias: "string",
   },
-  keyword: word(keywords),
+  // Symbols: `#( … )`, whose only escape is `\)`, and `#name`.
+  symbol: {
+    pattern: /#(?:\((?:\\\)|[^)])*\)|(?!gad\s?:)[A-Za-z_]\w*)/,
+    greedy: true,
+  },
+  // Before the types of a header, which are part of what tells a `type NAME <…>`.
+  "contextual-keyword": { pattern: contextual, alias: "keyword" },
+  // The types of a header.
+  "type-list": [
+    { pattern: header, inside: {} },
+    { pattern: returned, inside: {} },
+  ],
+  "keyword-name": { pattern: asName, lookbehind: true, alias: "property" },
+  keyword: word(keywords.filter((k) => !["class", "interface", "mixin"].includes(k))),
   boolean: word(atoms),
+  // before another name it is a param's: `func(error str)`
+  "builtin-type": {
+    pattern: word(types, "(?!\\??[ \\t]+(?!(?:in|ain|or|is|if|else|begin)\\b)[A-Za-z_])"),
+    alias: ["class-name", "builtin"],
+  },
   builtin: word(builtins),
   "class-name": {
     // @-prefixed specials: @args, @module, @main, ...
@@ -114,6 +187,20 @@ export const gadGrammar: Grammar = {
     pattern: /[A-Za-z_$][\w$]*(?=\s*\()/,
   },
   number: /\b0[xX][0-9a-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][-+]?\d+)?[uUdD]?\b|\B\.\d+\b/,
-  operator: /::|\?\?=?|\.\.|=>|:=|\|\||&&|\*\*=?|<<=?|>>=?|&\^=?|[-+*/%&|^!<>=]=?|[~?:]/,
+  operator: /\|>|\.\||\.(?:===|!==|<<<|>>>|==|!=|<=|>=|<<|>>|\*\*|&\^|%%|[-+*/%&^<>])|::>|::|:>|\?!=?|\?\?=?|\.\.|=>|:=|\|\||&&|\*\*=?|<<=?|>>=?|&\^=?|[-+*/%&|^!<>=]=?|[~?:]/,
   punctuation: /[{}[\];(),.]/,
 };
+
+// Inside a `<…>` of types a name is a type, but the params of a header and the
+// name of a value returned (`<tb? Table, p Point>`).
+const typeList: Grammar = {
+  params: { pattern: /\((?:[^()]|\([^()]*\))*\)/, inside: gadGrammar },
+  parameter: { pattern: /\b[A-Za-z_]\w*(?=\??\s+[A-Za-z_[*<])/, alias: "variable" },
+  boolean: /\bnil\b/,
+  "builtin-type": { pattern: typeWord, alias: ["class-name", "builtin"] },
+  "type-name": { pattern: /\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/, alias: "class-name" },
+  number: /\b\d+\b/,
+  operator: /\.\.|\*\*?|[|?&<>]/,
+  punctuation: /[[\](),;.]/,
+};
+for (const rule of gadGrammar["type-list"] as { inside: Grammar }[]) rule.inside = typeList;

@@ -10,6 +10,20 @@
 import type { Grammar, GrammarValue } from "prismjs";
 import { gadGrammar } from "./gad-grammar";
 
+// A line of Gad goes on, as in the parser, to where the brackets it opens close
+// (three levels of them; one never closed ends with its line).
+// The brackets of a string are not counted.
+const str = `"(?:\\\\.|[^"\\\\\\n])*"`;
+const round = nest("\\(", "\\)"), square = nest("\\[", "\\]"), curly = nest("\\{", "\\}");
+const rest = `(?:${str}|${round}|${square}|${curly}|.)*`;
+
+function nest(open: string, close: string): string {
+  const chars = `${str}|[^"${open}${close}]`;
+  let level = `${open}(?:${chars})*${close}`;
+  for (let i = 0; i < 2; i++) level = `${open}(?:${chars}|${level})*${close}`;
+  return level;
+}
+
 /**
  * The Gadx PrismJS grammar. Gadx is indentation-based: a line may be a comment,
  * a `!!!` doctype, a `~~ … ~~` Gad code block, a `@`-control keyword, a
@@ -85,6 +99,58 @@ export const gadxGrammar: Grammar = {
       rest: gadGrammar,
     },
   },
+  directive: {
+    // A `@`-control directive line: `@main`, `@if`, `@else`, `@for`, `@match`,
+    // `@case`, `@var`, `@const`, `@enum`, `@global`, `@param`, `@func`, `@comp`,
+    // `@slot`, `@export`, `@assign`, `@import`, … The keyword itself is a keyword;
+    // the remainder of the line is a Gad fragment — for `@func`/`@comp`/`@main` a
+    // function signature carrying parameter types, type parameters
+    // (`[T constraint]`) and a return type (`<ret>`) — so it is highlighted as
+    // embedded Gad (mirroring the CodeMirror mode, which switches the rest of an
+    // `@`-line into Gad).
+    pattern: new RegExp(`(^[ \\t]*)@[A-Za-z_]\\w*${rest}`, "m"),
+    lookbehind: true,
+    greedy: true,
+    inside: {
+      // A distinct key (aliased to `keyword`) so it is not overwritten by the
+      // `keyword` entry that `rest: gadGrammar` merges in — and so the whole
+      // `@name` is claimed before the Gad grammar can match the bare name.
+      "directive-name": { pattern: /^@[A-Za-z_]\w*/, alias: "keyword" },
+      // the text of a directive that takes one: `@p Hello {= name }`
+      interpolation: {
+        pattern: /\{=[^{}]*\}/,
+        alias: "output-interpolation",
+        inside: {
+          "interpolation-punctuation": { pattern: /^\{=|\}$/, alias: "punctuation" },
+          rest: gadGrammar,
+        },
+      },
+      rest: gadGrammar,
+    },
+  },
+  "code-line": [
+    {
+      // `~ stmt`: one Gad statement.
+      pattern: new RegExp(`(^[ \\t]*)~(?!~)${rest}`, "m"),
+      lookbehind: true,
+      greedy: true,
+      inside: { "code-mark": { pattern: /^~/, alias: "punctuation" }, rest: gadGrammar },
+    },
+    {
+      // `name := value` / `name = value`: a variable of the template, not a tag.
+      pattern: new RegExp(`(^[ \\t]*)\\$?[A-Za-z_]\\w*[ \\t]*(?::=|(?:\\?\\?|[-+*/%])?=(?![=>]))${rest}`, "m"),
+      lookbehind: true,
+      greedy: true,
+      inside: { variable: /^\$?[A-Za-z_]\w*/, rest: gadGrammar },
+    },
+    {
+      // the arguments of a component: `+card(; title="x")`
+      pattern: new RegExp(`(^[ \\t]*\\+[A-Za-z_][\\w.]*)${round}`, "m"),
+      lookbehind: true,
+      greedy: true,
+      inside: gadGrammar,
+    },
+  ],
   interpolation: [
     {
       // `{= expr }` OUTPUTS its value. Matched before the control form so `{=`
@@ -108,25 +174,6 @@ export const gadxGrammar: Grammar = {
       },
     },
   ],
-  directive: {
-    // A `@`-control directive line: `@main`, `@if`, `@else`, `@for`, `@match`,
-    // `@case`, `@var`, `@const`, `@enum`, `@global`, `@param`, `@func`, `@comp`,
-    // `@slot`, `@export`, `@assign`, `@import`, … The keyword itself is a keyword;
-    // the remainder of the line is a Gad fragment — for `@func`/`@comp`/`@main` a
-    // function signature carrying parameter types, type parameters
-    // (`[T constraint]`) and a return type (`<ret>`) — so it is highlighted as
-    // embedded Gad (mirroring the CodeMirror mode, which switches the rest of an
-    // `@`-line into Gad).
-    pattern: /(^[ \t]*)@[A-Za-z_]\w*.*/m,
-    lookbehind: true,
-    inside: {
-      // A distinct key (aliased to `keyword`) so it is not overwritten by the
-      // `keyword` entry that `rest: gadGrammar` merges in — and so the whole
-      // `@name` is claimed before the Gad grammar can match the bare name.
-      "directive-name": { pattern: /^@[A-Za-z_]\w*/, alias: "keyword" },
-      rest: gadGrammar,
-    },
-  },
   component: {
     // `+comp(...)` / `+mod.comp(...)` component calls.
     pattern: /(^[ \t]*)\+[A-Za-z_][\w.]*/m,
